@@ -2,7 +2,7 @@
   "name": "コマクミ｜時間割編成アプリ",
   "short_name": "コマクミ",
   "description": "クラス・先生・持ち時数を入れると、先生や教室がかぶらない時間割を自動で組みます。クリックで手直し、印刷・Excel書き出し。データは端末の中だけ。",
-  "id": "./",
+  "id": "/komakumi/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
