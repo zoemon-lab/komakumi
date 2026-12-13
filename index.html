@@ -60,8 +60,8 @@ header.top{display:flex;align-items:center;gap:12px;padding:6px 0 8px;flex-wrap:
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .row.end{justify-content:flex-end;margin-top:14px}
 .muted{color:var(--muted)}.small{font-size:13px}.red{color:var(--r)}.grn{color:var(--g)}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-@media(max-width:960px){.grid2{grid-template-columns:1fr}}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}.grid2>*{min-width:0}
+@media(max-width:960px){.grid2{grid-template-columns:1fr!important}.card>.tbl{display:block;overflow-x:auto}}
 .steps{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:8px}
 .steps div{background:var(--head);border-radius:12px;padding:10px;font-size:13px}
 .steps b{display:block;color:var(--a2);font-size:14px}
@@ -127,6 +127,8 @@ td.cell b{display:block;font-size:12.5px;overflow:hidden;text-overflow:clip}
 td.cell i{display:block;font-style:normal;font-size:10px;opacity:.75;overflow:hidden}
 td.cell.blk{background:repeating-linear-gradient(45deg,transparent 0 5px,rgba(120,130,150,.22) 5px 7px);cursor:default}
 td.cell.blk i{color:var(--muted)}
+td.cell.mtg{background:repeating-linear-gradient(45deg,rgba(245,158,11,.16) 0 5px,rgba(245,158,11,.30) 5px 7px)}
+td.cell.mtg b{font-size:11px;color:var(--text)}
 td.cell.lunch{border-top:2px solid var(--line2)}
 td.cell .pn{position:absolute;top:0;right:1px;font-size:9px}
 td.cell .dup{position:absolute;bottom:0;right:1px;font-size:9px;font-weight:800;color:var(--r)}
@@ -289,9 +291,9 @@ const range=n=>[...Array(Math.max(0,n)).keys()];
 const DAYS_ALL=['月','火','水','木','金','土'];
 const PAL=['#ffd6d6','#ffe3c2','#fff1b8','#e2f5c4','#c9f0dc','#c6ecf5','#d3e0ff','#e3d6ff','#f8d4ee','#eadfce','#d9efe9','#f3e6c9','#dfe6ee','#ffd9e8','#d6f0ff','#e8f7d0'];
 
-function blank(){return{v:1,title:'',days:['月','火','水','木','金'].map(n=>({n,p:6})),lunch:4,classes:[],teachers:[],rooms:[],subjects:[],lessons:[],place:{},snaps:[],tab:'basic',view:{m:'ac',c:null,t:null},opt:{time:10},wiz:null}}
+function blank(){return{v:1,title:'',days:['月','火','水','木','金'].map(n=>({n,p:6})),lunch:4,classes:[],teachers:[],rooms:[],subjects:[],lessons:[],place:{},meets:[],snaps:[],tab:'basic',view:{m:'ac',c:null,t:null},opt:{time:10},wiz:null}}
 function norm(d){const b=blank();for(const k in b)if(d[k]===undefined)d[k]=b[k];d.view={...b.view,...d.view};d.opt={...b.opt,...d.opt};
-  d.classes.forEach(c=>{c.block||=[]});d.teachers.forEach(t=>{t.ng||=[];t.maxDay||=5;t.gap||=0});d.lessons.forEach(L=>{L.cls||=[];L.tch||=[];L.maxDay||=1;L.h=+L.h||0});return d}
+  d.classes.forEach(c=>{c.block||=[]});d.teachers.forEach(t=>{t.ng||=[];t.maxDay||=5;t.gap||=0});d.lessons.forEach(L=>{L.cls||=[];L.tch||=[];L.maxDay||=1;L.h=+L.h||0});d.meets.forEach(m=>{m.id||=uid();m.name||='会議';m.tch||=[];m.slots||=[];m.all=!!m.all});return d}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));return d&&d.v===1?norm(d):null}catch(e){return null}}
 let S=load()||blank();
 let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(saveNow,250)}
@@ -311,6 +313,7 @@ function updUndo(){$('#undo').disabled=!undoS.length;$('#redo').disabled=!redoS.
 /* ---------- データの整え ---------- */
 function normAll(){
   const cids=new Set(S.classes.map(c=>c.id)),tids=new Set(S.teachers.map(t=>t.id)),rids=new Set(S.rooms.map(r=>r.id)),sids=new Set(S.subjects.map(s=>s.id));
+  S.meets||=[];S.meets.forEach(m=>{m.tch=(m.tch||[]).filter(t=>tids.has(t));m.slots=m.slots||[]});
   S.lessons.forEach(L=>{L.cls=L.cls.filter(c=>cids.has(c));L.tch=L.tch.filter(t=>tids.has(t));if(L.room&&!rids.has(L.room))L.room='';L.h=Math.max(0,Math.min(40,Math.round(+L.h||0)))});
   S.lessons=S.lessons.filter(L=>L.cls.length&&sids.has(L.sub));
   const per=Object.fromEntries(S.days.map(d=>[d.n,d.p])),lids=new Set(S.lessons.map(L=>L.id));
@@ -330,11 +333,12 @@ function derive(){
   S.lessons.forEach(L=>(S.place[L.id]||[]).forEach((e,i)=>{const d=di[e.d];if(d===undefined)return;const s=d*MP+e.p,u={l:L,i,d,p:e.p,s,len:e.len,pin:!!e.pin,key:L.id+':'+i};units.push(u);
     for(let k=0;k<e.len;k++){const x=s+k;L.cls.forEach(c=>add(occC,c+'|'+x,u));L.tch.forEach(t=>add(occT,t+'|'+x,u));if(L.room)add(occR,L.room+'|'+x,u)}}));
   const cblk=new Set(),tng=new Set();S.classes.forEach(c=>c.block.forEach(k=>cblk.add(c.id+'|'+k)));S.teachers.forEach(t=>t.ng.forEach(k=>tng.add(t.id+'|'+k)));
-  G={D,MP,NS,di,cM,tM,rM,sM,lM,units,occC,occT,occR,cblk,tng,byKey:new Map(units.map(u=>[u.key,u]))};
+  const mtg=new Map();S.meets.forEach(m=>meetTch(m).forEach(t=>m.slots.forEach(k=>{const a=mtg.get(t+'|'+k);a?a.push(m.name):mtg.set(t+'|'+k,[m.name])})));
+  G={D,MP,NS,di,cM,tM,rM,sM,lM,units,occC,occT,occR,cblk,tng,mtg,byKey:new Map(units.map(u=>[u.key,u]))};
   G.badMap=new Map();G.probs=[];
   units.forEach(u=>{const rs=reasons(u.l,u.len,u.s,u.key);if(rs.length){G.badMap.set(u.key,rs);G.probs.push({u,rs})}});
-  G.soft=[];S.teachers.forEach(t=>{const gp=t.gap||0,mx=t.maxDay||8;D.forEach((d,di)=>{let n=0;for(let p=0;p<d.p;p++)if(occT.has(t.id+'|'+(di*MP+p)))n++;if(!n)return;
-    if(gp&&d.p-n<gp)G.soft.push({t,d:di,msg:`${t.name}：${d.n}曜の空きが${d.p-n}コマ（希望${gp}コマ）`});else if(n>mx)G.soft.push({t,d:di,msg:`${t.name}：${d.n}曜が${n}コマ（上限${mx}）`})})});
+  G.soft=[];S.teachers.forEach(t=>{const gp=t.gap||0,mx=t.maxDay||8;D.forEach((d,di)=>{let n=0,mc=0;for(let p=0;p<d.p;p++){if(occT.has(t.id+'|'+(di*MP+p)))n++;else if(mtg.has(t.id+'|'+d.n+'-'+p))mc++}if(!n)return;
+    if(gp&&d.p-n-mc<gp)G.soft.push({t,d:di,msg:`${t.name}：${d.n}曜の空きが${d.p-n-mc}コマ（希望${gp}コマ${mc?'、会議'+mc+'コマは空きに数えない':''}）`});else if(n>mx)G.soft.push({t,d:di,msg:`${t.name}：${d.n}曜が${n}コマ（上限${mx}）`})})});
   let totalH=0,placedH=0;S.lessons.forEach(L=>{totalH+=L.h;(S.place[L.id]||[]).forEach(e=>placedH+=e.len)});G.totalH=totalH;G.placedH=placedH;
 }
 const sk=(d,p)=>G.D[d].n+'-'+p;
@@ -350,7 +354,13 @@ const tHours=t=>S.lessons.reduce((a,L)=>a+(L.tch.includes(t.id)?L.h:0),0);
 const totalSlots=()=>S.days.reduce((a,d)=>a+d.p,0);
 const keyValid=k=>{const[n,p]=k.split('-');const d=S.days.find(x=>x.n===n);return d&&+p<d.p};
 const classAvail=c=>totalSlots()-c.block.filter(keyValid).length;
-const teachAvail=t=>totalSlots()-t.ng.filter(keyValid).length;
+/* 会議：出る先生（全員なら今の先生全員）と、その先生が授業に出られないコマ */
+const meetTch=m=>m.all?S.teachers.map(t=>t.id):m.tch;
+const tOff=t=>{const o=new Set(t.ng.filter(keyValid));S.meets.forEach(m=>{if(meetTch(m).includes(t.id))m.slots.forEach(k=>{if(keyValid(k))o.add(k)})});return o};
+const teachAvail=t=>totalSlots()-tOff(t).size;
+const mtgDay=(tid,d)=>range(d.p).filter(p=>G.mtg.has(tid+'|'+d.n+'-'+p)).length;
+function slotsLabel(a){const by=S.days.map(d=>[d.n,a.filter(k=>k.split('-')[0]===d.n).map(k=>+k.split('-')[1]).filter(p=>p<d.p).sort((x,y)=>x-y)]).filter(x=>x[1].length);
+  return by.map(([n,ps])=>`${n} ${ps.map(p=>p+1).join('・')}時間目`).join('、')||'時間が未設定'}
 function needOf(L){const n2=L.run2?Math.floor(L.h/2):0,n1=L.h-2*n2,a=S.place[L.id]||[];return{m2:Math.max(0,n2-a.filter(e=>e.len===2).length),m1:Math.max(0,n1-a.filter(e=>e.len===1).length)}}
 function allSlots(){const r=[];G.D.forEach((d,di)=>range(d.p).forEach(p=>r.push([di,p,di*G.MP+p])));return r}
 
@@ -363,7 +373,7 @@ function reasons(L,len,s,exKey,ignore){
   for(let k=0;k<len;k++){const x=s+k,key=sk(d,p+k);
     L.cls.forEach(c=>{const cn=G.cM.get(c)?.name;if(G.cblk.has(c+'|'+key))r.push(`${cn}は授業なしのコマ`);
       (G.occC.get(c+'|'+x)||[]).forEach(u=>{if(!skip(u))r.push(`${cn}に${subN(u.l)}（${tN(u.l)||'先生未定'}）が入っています`)})});
-    L.tch.forEach(t=>{const tn=G.tM.get(t)?.name;if(G.tng.has(t+'|'+key))r.push(`${tn}先生はこのコマ不在`);
+    L.tch.forEach(t=>{const tn=G.tM.get(t)?.name;if(G.tng.has(t+'|'+key))r.push(`${tn}先生はこのコマ不在`);{const mn=G.mtg.get(t+'|'+key);if(mn)r.push(`${tn}先生は${mn.join('・')}（会議）`)}
       (G.occT.get(t+'|'+x)||[]).forEach(u=>{if(!skip(u)&&u.l!==L)r.push(`${tn}先生は${clsN(u.l)}の${subN(u.l)}`)})});
     if(L.room)(G.occR.get(L.room+'|'+x)||[]).forEach(u=>{if(!skip(u)&&u.l!==L)r.push(`${G.rM.get(L.room)?.name}は${clsN(u.l)}が使用中`)});
   }
@@ -383,10 +393,10 @@ function diagnose(){const out=[],TS=totalSlots();
   S.classes.forEach(c=>{const h=S.lessons.reduce((a,L)=>a+(L.cls.includes(c.id)?L.h:0),0),av=classAvail(c);
     if(h>av)out.push({lv:'err',msg:`${c.name}：持ち時数の合計 ${h} が、使えるコマ ${av} より多いです`});else if(h<av&&h>0)out.push({lv:'warn',msg:`${c.name}：持ち時数 ${h}／コマ ${av}（${av-h}コマ空きます）`})});
   const pinBusy=new Map();S.lessons.forEach(L=>(S.place[L.id]||[]).forEach(e=>{if(!e.pin)return;for(let k=0;k<e.len;k++)L.cls.forEach(c=>{const key=c+'|'+e.d+'-'+(e.p+k);if(!pinBusy.has(key))pinBusy.set(key,new Set());L.tch.forEach(t=>pinBusy.get(key).add(t))})}));
-  S.teachers.forEach(t=>{const h=tHours(t),av=teachAvail(t);if(h>av){out.push({lv:'err',msg:`${t.name}先生：持ち時数 ${h} が、来られるコマ ${av} より多いです`});return}
+  S.teachers.forEach(t=>{const h=tHours(t),av=teachAvail(t),off=tOff(t);if(h>av){out.push({lv:'err',msg:`${t.name}先生：持ち時数 ${h} が、授業に出られるコマ ${av}（不在・会議をのぞく）より多いです`});return}
     const cs=[...new Set(S.lessons.filter(L=>L.tch.includes(t.id)).flatMap(L=>L.cls))].map(id=>S.classes.find(c=>c.id===id)).filter(Boolean);if(!cs.length)return;
-    let us=0;S.days.forEach(d=>range(d.p).forEach(p=>{const k=d.n+'-'+p;if(t.ng.includes(k))return;if(cs.some(c=>!c.block.includes(k)&&(!pinBusy.has(c.id+'|'+k)||pinBusy.get(c.id+'|'+k).has(t.id))))us++}));
-    if(h>us)out.push({lv:'err',msg:`${t.name}先生：持ち時数 ${h} に対して、来られて担当クラスも空いているコマが ${us} しかありません（固定コマ・不在のコマを見直してください）`})});
+    let us=0;S.days.forEach(d=>range(d.p).forEach(p=>{const k=d.n+'-'+p;if(off.has(k))return;if(cs.some(c=>!c.block.includes(k)&&(!pinBusy.has(c.id+'|'+k)||pinBusy.get(c.id+'|'+k).has(t.id))))us++}));
+    if(h>us)out.push({lv:'err',msg:`${t.name}先生：持ち時数 ${h} に対して、来られて担当クラスも空いているコマが ${us} しかありません（固定コマ・不在のコマ・会議を見直してください）`})});
   S.rooms.forEach(r=>{const h=S.lessons.reduce((a,L)=>a+(L.room===r.id?L.h:0),0);if(h>TS)out.push({lv:'err',msg:`${r.name}：使う時数 ${h} が、週のコマ数 ${TS} より多いです`})});
   S.lessons.forEach(L=>{const s=S.subjects.find(x=>x.id===L.sub)?.name,cn=L.cls.map(c=>S.classes.find(x=>x.id===c)?.name).join('・');
     const units=(L.run2?Math.floor(L.h/2)+(L.h%2):L.h),mx=(L.maxDay||1)*S.days.length;
@@ -482,7 +492,58 @@ function vStaff(){
   <section class="card"><h2>特別教室 <span class="sub">同時に1クラスまで</span></h2>
     ${S.rooms.map(r=>`<div class="li"><input data-rname="${r.id}" value="${esc(r.name)}"><span class="small muted">${S.lessons.reduce((a,L)=>a+(L.room===r.id?L.h:0),0)}コマ</span><button class="mini x" data-rdel="${r.id}">×</button></div>`).join('')||'<p class="muted small">体育館・理科室・音楽室など、同じ時間に2クラスが使えない場所があれば入れてください。</p>'}
     <div class="row" style="margin-top:10px"><input id="rAdd" placeholder="例：体育館" style="flex:1"><button class="btn sm" id="rAddB">追加</button></div>
-  </section></div>`}
+  </section></div>${meetCard()}`}
+const MEET_PRE=['職員会議','学年会','教科会','委員会'];
+function meetCard(){const ms=S.meets;
+  return`<section class="card" style="margin-top:14px"><h2>会議・校務 <span class="sub">その時間は、出る先生の授業を入れずに組みます</span></h2>
+    ${ms.length?`<table class="tbl"><tr><th>会議</th><th>いつ</th><th>出る先生</th><th></th></tr>${ms.map(m=>{const ts=meetTch(m).map(id=>G.tM.get(id)?.name).filter(Boolean),bad=m.slots.some(k=>{const d=G.di[k.split('-')[0]];return d!==undefined&&meetTch(m).some(t=>G.occT.has(t+'|'+(d*G.MP+(+k.split('-')[1]))))});
+      return`<tr><td><b>${esc(m.name)}</b></td><td class="small">${esc(slotsLabel(m.slots))}</td><td class="small">${m.all?`<b>全員</b>（${ts.length}人）`:ts.length?esc(ts.join('、'))+`<span class="muted">（${ts.length}人）</span>`:'<span class="red">まだいません</span>'}${bad?'<div class="red">⚠ この時間に入っている授業があります</div>':''}</td>
+      <td style="white-space:nowrap"><button class="mini" data-medit="${m.id}">直す</button> <button class="mini" data-mcopy="${m.id}" title="同じ先生で、別の会議を作る">複製</button> <button class="mini x" data-mdel="${m.id}" title="消す">×</button></td></tr>`}).join('')}</table>`
+    :'<p class="small muted">職員会議・学年会・教科会・委員会など、毎週決まった時間にある会議を入れておくと、出る先生の授業をその時間に入れずに組みます。「全体（先生）」「先生別」の時間割や、先生別の印刷・Excelにも会議が出ます。</p>'}
+    <div class="row" style="margin-top:10px">${MEET_PRE.map(n=>`<button class="btn ghost sm" data-madd="${n}">＋ ${n}</button>`).join('')}<button class="btn sm" data-madd="">＋ ほかの会議・校務</button></div></section>`}
+function meetDlg(src,isNew){
+  const M=JSON.parse(JSON.stringify(src));let cbk=true;
+  /* 学年：受け持ちの4割以上がその学年で、いちばん多い学年（どの学年にも同じくらい教える専科は入れない） */
+  const grp=()=>{const gOf=new Map();S.classes.forEach(c=>{const m=c.name.match(/^(.+?)[-‐－ー]/);if(m)gOf.set(c.id,m[1])});const g=new Map([...new Set(gOf.values())].map(x=>[x,new Set()]));
+    S.teachers.forEach(t=>{const h=new Map();let tot=0;S.lessons.forEach(L=>{if(!L.tch.includes(t.id))return;const gs=[...new Set(L.cls.map(c=>gOf.get(c)).filter(Boolean))];gs.forEach(x=>h.set(x,(h.get(x)||0)+L.h/gs.length));tot+=L.h});
+      if(!tot)return;const mx=Math.max(...h.values());h.forEach((v,x)=>{if(v===mx&&v/tot>=0.4)g.get(x).add(t.id)})});
+    [...g.keys()].forEach(x=>{if(!g.get(x).size)g.delete(x)});return g};
+  const subT=()=>{const g=new Map();S.subjects.forEach(su=>{const ts=new Set();S.lessons.forEach(L=>{if(L.sub===su.id)L.tch.forEach(t=>ts.add(t))});if(ts.size)g.set(su.id,ts)});return g};
+  const draw=()=>{const D=S.days,MP=Math.max(...D.map(d=>d.p)),has=k=>M.slots.includes(k),G1=grp(),G2=subT(),sel=new Set(meetTch(M));
+    const allT=S.teachers.length>0&&S.teachers.every(t=>sel.has(t.id)),blkNow=M.slots.length>0&&S.classes.every(c=>M.slots.every(k=>c.block.includes(k)));
+    const hit=[];M.slots.forEach(k=>{const[n,p]=k.split('-'),d=G.di[n];if(d===undefined)return;sel.forEach(t=>(G.occT.get(t+'|'+(d*G.MP+(+p)))||[]).forEach(u=>hit.push(`${G.tM.get(t)?.name}先生 ${n}${+p+1}（${clsN(u.l)} ${subN(u.l)}）`)))});
+    $('#dlgBody').innerHTML=`<h3>${isNew?'会議・校務を入れる':'会議・校務を直す'}</h3>
+    <div class="lrow"><span class="lab">名前</span><input id="mName" value="${esc(M.name)}" placeholder="例：学年会、数学科会、生徒指導部会" style="flex:1;max-width:320px" list="mPre"><datalist id="mPre">${['職員会議','学年会','教科会','委員会','生徒指導部会','教務部会','研究部会','特別支援委員会','いじめ対策委員会','運営委員会','校内研修'].map(n=>`<option value="${n}">`).join('')}</datalist></div>
+    <div class="lrow"><span class="lab">いつ</span><div><p class="small muted" style="margin:0 0 4px">会議のあるコマを押してください（何コマでも）。曜日を押すとその日まるごと。</p>
+      <table class="sg"><tr><th></th>${D.map(d=>`<th><button class="mini" data-mgd="${d.n}">${d.n}</button></th>`).join('')}</tr>
+      ${range(MP).map(p=>`<tr><th>${p+1}</th>${D.map(d=>p<d.p?`<td><button class="sgc ${has(d.n+'-'+p)?'on':''}" data-mgk="${d.n}-${p}">${has(d.n+'-'+p)?'会':''}</button></td>`:'<td></td>').join('')}</tr>`).join('')}</table></div></div>
+    <div class="lrow"><span class="lab">出る先生</span><div style="flex:1">
+      <label class="small"><input type="checkbox" id="mAll" ${M.all?'checked':''}> 全員（あとで足した先生も）</label>
+      ${M.all?'':`<div class="chips" style="margin-top:6px">${S.teachers.map(t=>`<button class="chip ${M.tch.includes(t.id)?'on':''}" data-mt="${t.id}">${esc(t.name)}</button>`).join('')||'<span class="small muted">「先生」に名前を入れると選べます</span>'}</div>
+      <div class="row" style="margin-top:6px"><select id="mPick"><option value="">まとめて選ぶ…</option>
+        ${G1.size?`<optgroup label="学年で（おもにその学年を教えている先生）">${[...G1.keys()].map(g=>`<option value="g|${esc(g)}">${esc(g)}年をおもに教える先生</option>`).join('')}</optgroup>`:''}
+        ${G2.size?`<optgroup label="教科で（その教科を教えている先生）">${[...G2.keys()].map(id=>`<option value="s|${id}">${esc(G.sM.get(id)?.name||'')}の先生</option>`).join('')}</optgroup>`:''}
+      </select><button class="mini" id="mNone">全部はずす</button><span class="small muted">${M.tch.length}人</span></div>`}</div></div>
+    ${hit.length?`<div class="small red" style="margin:6px 0">⚠ この時間にすでに入っている授業があります（${hit.length}コマ）：${esc(hit.slice(0,6).join('、'))}${hit.length>6?' ほか':''}<br>入れたあと「4 時間割を組む」で組み直すか、手で動かしてください。</div>`:''}
+    ${allT&&M.slots.length&&S.classes.length?`<label class="small" style="display:block;margin:6px 0"><input type="checkbox" id="mBlk" ${cbk?'checked':''}> 先生が全員出る会議なので、この時間は<b>全クラスを「授業なし」</b>にする（下校・部活など）${blkNow?'<span class="muted">　すでに授業なしになっています</span>':''}</label>`:''}
+    <div class="row end"><button class="btn ghost" data-close>やめる</button><button class="btn main" id="mOk">${isNew?'入れる':'OK'}</button></div>`;
+    $('#dlgBody').querySelectorAll('[data-close]').forEach(b=>b.onclick=closeDlg);
+    $('#mName').oninput=e=>{M.name=e.target.value};if($('#mBlk'))$('#mBlk').onchange=e=>{cbk=e.target.checked};
+    $('#mAll').onchange=e=>{M.all=e.target.checked;if(!M.all&&!M.tch.length)M.tch=S.teachers.map(t=>t.id);draw()};
+    if($('#mPick'))$('#mPick').onchange=e=>{const[k,v]=e.target.value.split('|');const set=k==='g'?G1.get(v):G2.get(v);if(set)set.forEach(t=>{if(!M.tch.includes(t))M.tch.push(t)});draw()};
+    if($('#mNone'))$('#mNone').onclick=()=>{M.tch=[];draw()};
+    $('#mOk').onclick=()=>{M.name=($('#mName').value||'').trim()||'会議';
+      if(!M.slots.length){toast('会議のあるコマを押してください',1);return}
+      if(!M.all&&!M.tch.length){toast('出る先生を選んでください',1);return}
+      if(isNew)S.meets.push(M);else{const i=S.meets.findIndex(x=>x.id===M.id);if(i>=0)S.meets[i]=M;else S.meets.push(M)}
+      if($('#mBlk')?.checked)S.classes.forEach(c=>M.slots.forEach(k=>{if(!c.block.includes(k))c.block.push(k)}));
+      commit();closeDlg();toast(hit.length?`入れました。この時間の授業 ${hit.length}コマは問題ありになっています（「4 時間割を組む」で組み直せます）`:`「${M.name}」を入れました。自動で組むとき、この時間に出る先生の授業は入れません`,!!hit.length)};
+    $('#dlgBody').querySelector('.sg').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+      if(b.dataset.mgk){const k=b.dataset.mgk,i=M.slots.indexOf(k);i<0?M.slots.push(k):M.slots.splice(i,1)}
+      else if(b.dataset.mgd){const d=S.days.find(x=>x.n===b.dataset.mgd),ks=range(d.p).map(p=>d.n+'-'+p),all=ks.every(k=>M.slots.includes(k));ks.forEach(k=>{const i=M.slots.indexOf(k);if(all&&i>=0)M.slots.splice(i,1);if(!all&&i<0)M.slots.push(k)})}
+      draw()};
+    $('#dlgBody').querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>{const t=b.dataset.mt,i=M.tch.indexOf(t);i<0?M.tch.push(t):M.tch.splice(i,1);draw()})};
+  dlg('',draw)}
 function bStaff(v){
   v.onchange=e=>{const t=e.target;
     if(t.dataset.tname!=null){const x=S.teachers.find(k=>k.id===t.dataset.tname);if(x&&t.value.trim()){x.name=t.value.trim();commit()}}
@@ -492,7 +553,11 @@ function bStaff(v){
   v.onclick=e=>{const b=e.target.closest('button');if(!b)return;
     if(b.dataset.tng){const t=S.teachers.find(k=>k.id===b.dataset.tng);slotGridDlg(`${t.name}先生の不在のコマ`,'押したコマ（×）には、この先生の授業を入れません。曜日を押すとその日まるごと切りかえます。',t.ng)}
     else if(b.dataset.tdel){const t=S.teachers.find(k=>k.id===b.dataset.tdel);if(!confirm(`${t.name}先生を消します。担当している授業は「先生未定」になります。よろしいですか？`))return;S.teachers=S.teachers.filter(k=>k!==t);commit();render()}
-    else if(b.dataset.rdel){S.rooms=S.rooms.filter(k=>k.id!==b.dataset.rdel);commit();render()}};
+    else if(b.dataset.rdel){S.rooms=S.rooms.filter(k=>k.id!==b.dataset.rdel);commit();render()}
+    else if(b.dataset.madd!=null){if(!S.teachers.length){toast('先に先生を入れてください',1);return}const n=b.dataset.madd;meetDlg({id:uid(),name:n,slots:[],tch:[],all:n==='職員会議'},true)}
+    else if(b.dataset.medit){const m=S.meets.find(x=>x.id===b.dataset.medit);if(m)meetDlg(m,false)}
+    else if(b.dataset.mcopy){const m=S.meets.find(x=>x.id===b.dataset.mcopy);if(m)meetDlg({...JSON.parse(JSON.stringify(m)),id:uid(),name:m.name+'（2）',slots:[]},true)}
+    else if(b.dataset.mdel){const m=S.meets.find(x=>x.id===b.dataset.mdel);if(m&&confirm(`「${m.name}」を消します。よろしいですか？`)){S.meets=S.meets.filter(x=>x!==m);commit();render()}}};
   const addT=()=>{const vals=$('#tAdd').value.split(/[\n、,，\t]+/).map(s=>s.trim()).filter(Boolean);if(!vals.length)return;
     vals.forEach(n=>{if(!S.teachers.some(t=>t.name===n))S.teachers.push({id:uid(),name:n,ng:[],maxDay:5})});commit();render();$('#tAdd').focus()};
   $('#tAddB').onclick=addT;$('#tAdd').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();addT()}};
@@ -631,7 +696,7 @@ function trayHTML(){const vw=S.view,items=[];
   return[...grp].map(([g,its])=>`<div class="tgrp">${esc(g)}</div>`+its.map(([L,len,n])=>{const on=SEL&&!SEL.key&&SEL.l===L.id&&SEL.len===len;
     return`<span class="tchip ${on?'sel':''}" draggable="true" data-tk="${L.id}|${len}" style="background:${G.sM.get(L.sub)?.color||'#eee'}">${esc(subN(L))}<small>${esc(tN(L)||'先生未定')}${len===2?'・連続':''}</small>${n>1?`<span class="n">×${n}</span>`:''}</span>`}).join('')).join('')}
 function cellHTML(kind,id,d,p,s,big){
-  const key=sk(d,p),us=(kind==='c'?G.occC:G.occT).get(id+'|'+s)||[],blocked=(kind==='c'?G.cblk:G.tng).has(id+'|'+key);
+  const key=sk(d,p),us=(kind==='c'?G.occC:G.occT).get(id+'|'+s)||[],blocked=(kind==='c'?G.cblk:G.tng).has(id+'|'+key),mt=kind==='t'?G.mtg.get(id+'|'+key):null;
   const cl=['cell'];if(!big&&p===G.D[d].p-1)cl.push('dend');if(big)cl.push('big');if(big&&S.lunch&&p===S.lunch)cl.push('lunch');
   let inner='',style='',attr='',ttl='';
   if(us.length){const u=us[0],L=u.l,sub=G.sM.get(L.sub);style=`background:${sub?.color||'#eee'}`;
@@ -639,9 +704,10 @@ function cellHTML(kind,id,d,p,s,big){
     inner=`<b>${esc(top)}</b><i>${esc(bot)}</i>${u.pin?'<span class="pn">📌</span>':''}${us.length>1?`<span class="dup">+${us.length-1}</span>`:''}`;
     cl.push('has');if(u.len===2)cl.push(p===u.p?'r2a':'r2b');if(us.length>1||G.badMap.has(u.key))cl.push('bad');
     ttl=us.map(x=>`${clsN(x.l)} ${subN(x.l)}（${tN(x.l)||'先生未定'}）${posLabel(x)}${x.pin?' 📌固定':''}`).join('\n');
-    const rs=G.badMap.get(u.key);if(rs)ttl+='\n⚠ '+rs.join('\n⚠ ');
+    const rs=G.badMap.get(u.key);if(rs)ttl+='\n⚠ '+rs.join('\n⚠ ');if(mt&&!rs)ttl+='\n⚠ '+mt.join('・')+'（会議）と重なっています';
     attr=` data-u="${u.key}"`+(u.pin?'':' draggable="true"');
-  }else if(blocked){cl.push('blk');inner=kind==='c'?'':'<i>不在</i>';ttl=kind==='c'?'授業なしのコマ':'不在のコマ'}
+  }else if(mt){cl.push('blk','mtg');inner=`<b>${esc(mt[0])}</b><i>${mt.length>1?'ほか'+(mt.length-1):'会議'}</i>`;ttl=mt.join('・')+'（会議）'}
+  else if(blocked){cl.push('blk');inner=kind==='c'?'':'<i>不在</i>';ttl=kind==='c'?'授業なしのコマ':'不在のコマ'}
   return`<td class="${cl.join(' ')}" data-k="${kind}" data-id="${id}" data-s="${s}"${attr} style="${style}" title="${esc(ttl)}" data-ttl="${esc(ttl)}">${inner}</td>`}
 function gridAll(kind){const rows=kind==='c'?S.classes:S.teachers,D=G.D,slots=allSlots();
   return`<table class="grid"><thead><tr><th class="rh" rowspan="2">${kind==='c'?'クラス':'先生'}</th>${D.map(d=>`<th class="dh" colspan="${d.p}">${d.n}</th>`).join('')}</tr>
@@ -758,6 +824,7 @@ function buildP(mode){
   const ks=k=>{const[n,p]=k.split('-'),d=G.di[n];return d===undefined||+p>=D[d].p?-1:d*MP+(+p)},slotOf=e=>G.di[e.d]*MP+e.p;
   const cblk=new Array(Math.max(1,S.classes.length)*NS).fill(0),tng=new Array(Math.max(1,S.teachers.length)*NS).fill(0);
   S.classes.forEach((c,i)=>c.block.forEach(k=>{const s=ks(k);if(s>=0)cblk[i*NS+s]=1}));S.teachers.forEach((t,i)=>t.ng.forEach(k=>{const s=ks(k);if(s>=0)tng[i*NS+s]=1}));
+  S.meets.forEach(m=>meetTch(m).forEach(t=>{const i=ti.get(t);if(i===undefined)return;m.slots.forEach(k=>{const s=ks(k);if(s>=0)tng[i*NS+s]=1})}));
   const lessons=S.lessons.filter(L=>L.h>0&&L.cls.length),units=[];
   lessons.forEach((L,li)=>{const base={L:li,lid:L.id,c:L.cls.map(c=>ci.get(c)),t:L.tch.map(t=>ti.get(t)),r:L.room&&ri.has(L.room)?ri.get(L.room):-1};
     const n2=L.run2?Math.floor(L.h/2):0,n1=L.h-2*n2,arr=S.place[L.id]||[];
@@ -765,7 +832,7 @@ function buildP(mode){
       mine.filter(e=>e.pin).forEach(e=>{if(k<n){units.push({...base,len,fix:slotOf(e),init:-1});k++}});
       mine.filter(e=>!e.pin).forEach(e=>{if(k<n){units.push({...base,len,fix:-1,init:mode==='keep'?slotOf(e):-1});k++}});
       for(;k<n;k++)units.push({...base,len,fix:-1,init:-1})}});
-  return{NS,MP,per:D.map(d=>d.p),lunch:S.lunch||0,nc:S.classes.length,nt:S.teachers.length,nr:S.rooms.length,cblk,tng,tmax:S.teachers.flatMap(t=>D.map(d=>Math.max(1,Math.min(t.maxDay||5,d.p-(t.gap||0))))),lmax:lessons.map(L=>L.maxDay||1),units,time:S.opt.time||10,seed:(Math.random()*2147483647)|0}}
+  return{NS,MP,per:D.map(d=>d.p),lunch:S.lunch||0,nc:S.classes.length,nt:S.teachers.length,nr:S.rooms.length,cblk,tng,tmax:S.teachers.flatMap(t=>D.map(d=>Math.max(1,Math.min(t.maxDay||5,d.p-(t.gap||0)-(t.gap?mtgDay(t.id,d):0))))),lmax:lessons.map(L=>L.maxDay||1),units,time:S.opt.time||10,seed:(Math.random()*2147483647)|0}}
 let worker=null,busyTimer=null;
 function busy(on){$('#busy').classList.toggle('on',on);clearInterval(busyTimer);if(on){const t0=Date.now();$('#busyT').textContent='0秒';busyTimer=setInterval(()=>$('#busyT').textContent=Math.floor((Date.now()-t0)/1000)+'秒（最大'+S.opt.time+'秒）',500)}}
 $('#busyStop').onclick=()=>{if(worker){worker.terminate();worker=null}busy(false);toast('やめました')};
@@ -829,9 +896,10 @@ function bOut(v){
     const keep=S.snaps;const b=blank();for(const k of Object.keys(S))delete S[k];Object.assign(S,b);S.snaps=keep;SEL=null;commit();render();toast('全部消しました')};
   $('#smp2').onclick=loadSample;
 }
-function cellText(kind,id,s){const us=(kind==='c'?G.occC:G.occT).get(id+'|'+s)||[];return us.map(u=>kind==='c'?[subN(u.l),tN(u.l)]:[clsShort(u.l),subN(u.l)])}
+function cellText(kind,id,s){const us=(kind==='c'?G.occC:G.occT).get(id+'|'+s)||[],r=us.map(u=>kind==='c'?[subN(u.l),tN(u.l)]:[clsShort(u.l),subN(u.l)]);
+  if(kind==='t'){const mt=G.mtg.get(id+'|'+G.D[Math.floor(s/G.MP)].n+'-'+(s%G.MP));if(mt)mt.forEach(n=>r.push([n,'']))}return r}
 function sheetHTML(kind,x){const D=G.D,title=S.title?esc(S.title):'時間割';let n=0;
-  const body=range(G.MP).map(p=>`<tr class="${S.lunch&&p===S.lunch?'lunch':''}"><th>${p+1}</th>${D.map((d,di)=>{if(p>=d.p)return'<td class="none"></td>';const c=cellText(kind,x.id,di*G.MP+p);if(!c.length)return'<td></td>';n++;
+  const body=range(G.MP).map(p=>`<tr class="${S.lunch&&p===S.lunch?'lunch':''}"><th>${p+1}</th>${D.map((d,di)=>{if(p>=d.p)return'<td class="none"></td>';const c=cellText(kind,x.id,di*G.MP+p);if(!c.length)return'<td></td>';if((kind==='c'?G.occC:G.occT).has(x.id+'|'+(di*G.MP+p)))n++;
     return`<td>${c.map(a=>`<b>${esc(a[0])}</b><i>${esc(a[1])}</i>`).join('')}</td>`}).join('')}</tr>`).join('');
   return`<div class="sheet"><h3><span>${esc(x.name)}${kind==='t'?' 先生':''}</span><small>${title}${kind==='t'?`　週${n}コマ`:''}</small></h3><table class="pt"><tr><th style="width:8%"></th>${D.map(d=>`<th>${d.n}</th>`).join('')}</tr>${body}</table></div>`}
 function bigTableHTML(kind){const rows=kind==='c'?S.classes:S.teachers,slots=allSlots(),D=G.D;
@@ -877,11 +945,11 @@ function xlsxBlob(sheets){
 function exportXlsx(){
   if(!S.lessons.length){toast('まだ授業が入っていません');return}
   const slots=allSlots(),hdr=slots.map(([d,p])=>G.D[d].n+(p+1)),D=G.D;
-  const cj=(kind,id,s)=>cellText(kind,id,s).map(a=>a.join(' ')).join(' / ');
+  const cj=(kind,id,s)=>cellText(kind,id,s).map(a=>a.filter(Boolean).join(' ')).join(' / ');
   const sh=[{name:'全クラス一覧',rows:[['クラス',...hdr],...S.classes.map(c=>[c.name,...slots.map(([,,s])=>cj('c',c.id,s))])]},
     {name:'全先生一覧',rows:[['先生',...hdr,'コマ数'],...S.teachers.map(t=>{let n=0;const cs=slots.map(([,,s])=>{const v=cj('t',t.id,s);if(v)n++;return v});return[t.name,...cs,n]})]},
     {name:'持ち時数',rows:[['クラス','教科','先生','週の時数','入ったコマ','連続','合同','教室','1日に'],...S.lessons.map(L=>[clsN(L),subN(L),tN(L),L.h,(S.place[L.id]||[]).reduce((a,e)=>a+e.len,0),L.run2?'連続':'',L.cls.length>1?'合同':'',G.rM.get(L.room)?.name||'',L.maxDay>2?'何回でも':L.maxDay+'回まで'])]}];
-  const one=(kind,x)=>({name:x.name+(kind==='t'?'先生':''),ht:34,rows:[['',...D.map(d=>d.n)],...range(G.MP).map(p=>[`${p+1}`,...D.map((d,di)=>p<d.p?cellText(kind,x.id,di*G.MP+p).map(a=>a.join('\n')).join('\n'):'')])]});
+  const one=(kind,x)=>({name:x.name+(kind==='t'?'先生':''),ht:34,rows:[['',...D.map(d=>d.n)],...range(G.MP).map(p=>[`${p+1}`,...D.map((d,di)=>p<d.p?cellText(kind,x.id,di*G.MP+p).map(a=>a.filter(Boolean).join('\n')).join('\n'):'')])]});
   S.classes.forEach(c=>sh.push(one('c',c)));S.teachers.forEach(t=>sh.push(one('t',t)));
   downloadBlob(`${S.title||'時間割'}.xlsx`,xlsxBlob(sh));toast('Excelファイルを保存しました。ファイルは「ダウンロード」にあります')}
 
@@ -932,7 +1000,7 @@ function wizDlg(){
     <div class="row" style="margin-top:8px"><button class="mini" id="wsAdd">＋ 教科を足す</button><button class="mini" id="wsPre">小学校高学年のひな形に戻す</button></div>
     <p class="small muted">例：理科は「5-1担任」が3クラスとも、社会は「5-2担任」が3クラスとも教える → それぞれ「だれが教える？」でその先生を選ぶだけ。</p>`};
   const w3=()=>{const loads=wizLoads(W);
-    return`<p class="small">先生ごとに、<b>授業をしない時間</b>（会議・ほかの学年の授業・出張など）と、<b>1日にほしい空きコマ</b>を入れます。<span class="muted">なければそのまま「次へ」でOK。</span></p>
+    return`<p class="small">先生ごとに、<b>授業をしない時間</b>（会議・ほかの学年の授業・出張など）と、<b>1日にほしい空きコマ</b>を入れます。<span class="muted">なければそのまま「次へ」でOK。何人も出る会議（学年会・教科会など）は、作ったあと「2 先生・教室」の「会議・校務」にまとめて入れることもできます。</span></p>
     ${wizTch(W).map(t=>{const ng=W.ng[t.key]||[];return`<div class="wt"><div class="row"><b style="min-width:110px">${esc(t.name)}</b><span class="small muted">週 ${loads[t.name]||0} コマ</span>
       <label class="small">1日の空き <select data-wgap="${t.key}">${[0,1,2,3].map(n=>`<option value="${n}" ${(W.gap[t.key]||0)===n?'selected':''}>${n?n+'コマほしい':'こだわらない'}</option>`).join('')}</select></label>
       <button class="mini" data-wng="${t.key}">授業しない時間${ng.length?`（${ng.length}）`:''} ${openNg===t.key?'▲':'▼'}</button></div>
@@ -983,11 +1051,12 @@ function wizDlg(){
 function wizBuild(){const W=S.wiz,errs=wizIssues(W).filter(x=>x.lv==='err');
   if(errs.length&&!confirm('このままだと全部は入りません：\n'+errs.map(x=>'・'+x.msg).join('\n')+'\n\nそれでも作りますか？（入るだけ入れます）'))return;
   if((S.classes.length||S.lessons.length)&&!confirm('今のクラス・先生・持ち時数・時間割を、この内容で置きかえます。よろしいですか？（「戻す」で元に戻せます）'))return;
-  const cls=wizCls(W),tch=wizTch(W),tByName=new Map(),tOf={};
+  const cls=wizCls(W),tch=wizTch(W),tByName=new Map(),tOf={},oldTN=new Map(S.teachers.map(t=>[t.id,t.name]));
   S.days=W.days.map(d=>({...d}));S.classes=cls.map(c=>({id:uid(),name:c.name,block:[]}));S.rooms=[];S.place={};S.lessons=[];
   tch.forEach(t=>{let x=tByName.get(t.name);if(!x){x={id:uid(),name:t.name,ng:[],maxDay:8,gap:0};tByName.set(t.name,x)}
     (W.ng[t.key]||[]).forEach(k=>{if(!x.ng.includes(k))x.ng.push(k)});x.gap=Math.max(x.gap,W.gap[t.key]||0);tOf[t.key]=x.id});
   S.teachers=[...tByName.values()];
+  S.meets.forEach(m=>{m.tch=m.tch.map(id=>tByName.get(oldTN.get(id))?.id).filter(Boolean)});
   const old=new Map(S.subjects.map(s=>[s.name,s]));
   S.subjects=W.subs.filter(s=>s.name.trim()).map((s,i)=>({id:uid(),name:s.name.trim(),color:old.get(s.name.trim())?.color||PAL[i%PAL.length]}));
   const sid=new Map(S.subjects.map(s=>[s.name,s.id]));
@@ -1018,6 +1087,7 @@ function loadSample(){
     S.place[L([c],'学活',[hr],1).id]=[{d:'金',p:4,len:1,pin:true}];
     S.place[L([c],'総合',[hr],2,{run2:true}).id]=[{d:'木',p:4,len:2,pin:true}]});
   [0,1,2].forEach(g=>L([C[g*2],C[g*2+1]],'保体',['原','松本'],3,{room:'体育館'}));
+  S.meets=[{id:uid(),name:'1年 学年会',slots:['火-5'],tch:[T['青木'].id,T['加藤'].id],all:false},{id:uid(),name:'数学科会',slots:['木-2'],tch:[T['加藤'].id,T['木村'].id],all:false}];
   S.tab='hours';SEL=null;commit();render();toast('サンプルを入れました（中学校6クラス・先生15人）。「4 時間割を組む」で自動編成を試せます')}
 
 /* ---------- 共通 ---------- */
@@ -1044,7 +1114,7 @@ function helpDlg(){dlg(`<h3>コマクミの使い方</h3>
   <ol class="small" style="padding-left:1.3em">
   <li><b>教科担任制なら</b>：「1 クラス・曜日」の「⚡ 教科担任制でかんたん作成」で、人数→教科（だれが教えるか）→空き時間を入れて「作る」だけ。</li>
   <li><b>1 クラス・曜日</b>：曜日ごとのコマ数とクラスを入れます。「学年でまとめて作る」が早いです。</li>
-  <li><b>2 先生・教室</b>：先生の名前（Excelから縦に貼り付けOK）と、出張・非常勤などで<b>来られないコマ</b>。同時に1クラスしか使えない体育館などは「特別教室」に。</li>
+  <li><b>2 先生・教室</b>：先生の名前（Excelから縦に貼り付けOK）と、出張・非常勤などで<b>来られないコマ</b>。同時に1クラスしか使えない体育館などは「特別教室」に。職員会議・学年会・教科会など<b>決まった時間の会議</b>は「会議・校務」に入れると、出る先生の授業をその時間に入れずに組みます。</li>
   <li><b>3 持ち時数</b>：クラス×教科のマスを押して、週の時数と担当の先生。同じ設定のクラスは「ほかのクラスにも同じ設定で作る」「行をコピー」で一気に。体育の男女別などは「合同」、技家などは「連続」。</li>
   <li><b>4 時間割を組む</b>：道徳・学活など決まった時間のものは、手で入れて <b>📌固定</b>。それから「⚡自動で組む」。先生・教室・クラスのかぶりがない形を探します。同じ教科はなるべく別の日に散らします。</li>
   <li><b>手直し</b>：コマを押す → 移したいマスを押す。<b>緑</b>＝そのまま入る、<b>黄</b>＝入れかえ、<b>灰</b>＝入れると問題あり（理由はマウスを重ねると出ます）。赤枠のコマは問題あり。まちがえたら「↶ 戻す」。</li>
